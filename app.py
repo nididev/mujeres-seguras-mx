@@ -8,7 +8,10 @@ Diseño: página oscura de una sola columna por secciones (sin barra lateral ni 
 
 Local:  streamlit run app.py
 """
+import html
 import os
+import re
+from datetime import datetime
 
 import altair as alt
 import joblib
@@ -198,8 +201,8 @@ def cargar_datos():
 
 
 if not (os.path.exists(RUTA_MODELO) and os.path.exists(RUTA_DATOS_LIMPIOS)):
-    st.error("Faltan `modelo.pkl` o `data/datos_modelo.csv`. Ejecuta primero "
-             "`python preparar_datos.py` y `python entrenar_modelo.py`.")
+    st.error("La página todavía no tiene el modelo ni los datos preparados. "
+             "Vuelve a intentarlo más tarde.")
     st.stop()
 
 paquete = cargar_modelo()
@@ -282,7 +285,7 @@ with col_txt:
         'y una IA propone acciones de prevención.</div>'
         '<span class="pildora">📂 datos.gob.mx • Mujeres</span>'
         f'<span class="pildora lila">🤖 {paquete["nombre_modelo"]} • {paquete["accuracy_test"]:.0%} de precisión</span>'
-        '<span class="pildora">⚡ Groq API</span>',
+        '<span class="pildora">⚡ Inteligencia artificial</span>',
         unsafe_allow_html=True,
     )
 with col_sel:
@@ -458,7 +461,7 @@ with zona_diagnostico:
             centro = alt.Chart(pd.DataFrame({"t": [f"{probabilidad:.0%}"]})).mark_text(
                 fontSize=26, fontWeight="bold", color=CIRUELA).encode(text="t:N")
             st.altair_chart((anillo + centro).properties(height=190), use_container_width=True)
-            st.caption("Probabilidad de riesgo alto según `predict_proba()`")
+            st.caption("Probabilidad de que el estado esté en riesgo alto")
 
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Probabilidad de riesgo alto", f"{probabilidad:.0%}")
@@ -468,7 +471,7 @@ with zona_diagnostico:
     m3.metric(f"Tasa real {anio} (x 100 mil)", f"{fila['tasa_homicidio']:.2f}",
               delta=f"{fila['tasa_homicidio'] - mediana_anio:+.2f} vs mediana", delta_color="inverse")
     m4.metric("Precisión del modelo", f"{paquete['accuracy_test']:.1%}",
-              delta=f"CV {paquete['cv_media']:.1%}", delta_color="off")
+              delta=f"Promedio en 5 pruebas: {paquete['cv_media']:.1%}", delta_color="off")
 
     real = "sí estuvo" if fila["riesgo_alto"] == 1 else "no estuvo"
     st.markdown(
@@ -479,6 +482,7 @@ with zona_diagnostico:
         f'({fila["tasa_homicidio"]:.2f} contra {mediana_anio:.2f} por cada 100 mil mujeres). '
         'Si mueves el simulador, verás cómo cambiaría la probabilidad con otros valores.</div>',
         unsafe_allow_html=True)
+    zona_descarga = st.container()   # se llena al final, para incluir las recomendaciones de Groq
 
 # ===========================================================================
 # 4. RECOMENDACIONES CON IA (GROQ)
@@ -492,11 +496,11 @@ with st.container(border=True):
         if api_key:
             try:
                 modelos_groq = detectar_modelos_groq(api_key)
-                st.markdown(f"🟢 **Groq conectado** • modelo detectado: `{modelos_groq[0]}`")
+                st.markdown("🟢 **Inteligencia artificial lista** para generar recomendaciones.")
             except Exception as e:
-                st.markdown(f"🔴 No se pudo conectar con Groq: {e}")
+                st.markdown("🔴 La inteligencia artificial no está disponible en este momento. Intenta más tarde.")
         else:
-            st.markdown("🟡 Falta `GROQ_API_KEY` en los secrets.")
+            st.markdown("🟡 La inteligencia artificial todavía no está configurada en esta página.")
     with col_boton:
         generar = st.button("✨ Generar", disabled=not api_key, use_container_width=True)
 
@@ -527,15 +531,143 @@ with st.container(border=True):
                 texto_ia, usado = generar_recomendaciones(api_key, contexto)
                 st.session_state["recomendacion"] = (texto_ia, usado, entidad, anio)
             except Exception as e:
-                st.error(f"Error al consultar Groq: {e}")
+                st.error("No se pudieron generar las recomendaciones en este momento. Intenta de nuevo en unos segundos.")
 
     if "recomendacion" in st.session_state:
         texto_ia, usado, ent_r, anio_r = st.session_state["recomendacion"]
         st.divider()
-        st.caption(f"🌷 Generado para {ent_r} ({anio_r}) con el modelo `{usado}`")
+        st.caption(f"🌷 Recomendaciones generadas con inteligencia artificial para {ent_r} ({anio_r})")
         st.markdown(texto_ia)
     else:
         st.caption("Presiona **✨ Generar** para obtener las recomendaciones del escenario actual.")
+
+# ===========================================================================
+# 4.1 REPORTE DESCARGABLE DEL DIAGNÓSTICO
+# ===========================================================================
+def markdown_a_html(texto):
+    """Conversión sencilla del Markdown de Groq a HTML (negritas, títulos y listas)."""
+    salida, en_lista = [], None
+    for linea in html.escape(texto).splitlines():
+        linea = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", linea.strip())
+        vineta = re.match(r"^[-*•]\s+(.*)", linea)
+        numero = re.match(r"^\d+[.)]\s+(.*)", linea)
+        tipo = "ul" if vineta else "ol" if numero else None
+        if en_lista and tipo != en_lista:
+            salida.append(f"</{en_lista}>")
+            en_lista = None
+        if tipo:
+            if not en_lista:
+                salida.append(f"<{tipo}>")
+                en_lista = tipo
+            salida.append(f"<li>{(vineta or numero).group(1)}</li>")
+        elif linea.startswith("#"):
+            salida.append(f"<h3>{linea.lstrip('#').strip()}</h3>")
+        elif linea:
+            salida.append(f"<p>{linea}</p>")
+    if en_lista:
+        salida.append(f"</{en_lista}>")
+    return "\n".join(salida)
+
+
+def armar_reporte():
+    filas_tabla = ""
+    for v in VARIABLES_ESCENARIO:
+        unidad = "" if "tasa" in v else "%"
+        oficial, escenario, med = float(fila[v]), float(valores[v]), float(datos_anio[v].median())
+        estado_txt = "Arriba de la mediana" if escenario > med else "Abajo de la mediana"
+        filas_tabla += (f"<tr><td>{html.escape(ETIQUETAS[v])}</td><td>{oficial:.2f}{unidad}</td>"
+                        f"<td>{escenario:.2f}{unidad}</td><td>{med:.2f}{unidad}</td><td>{estado_txt}</td></tr>")
+    simulado = any(abs(float(valores[v]) - float(fila[v])) > 0.05 for v in VARIABLES_ESCENARIO)
+    aviso = ("<p class='aviso'>⚠️ Este diagnóstico usa un <b>escenario simulado</b>: algunos valores se "
+             "cambiaron con el simulador y no son los datos oficiales.</p>") if simulado else ""
+
+    rec = st.session_state.get("recomendacion")
+    if rec and rec[2] == entidad and rec[3] == anio:
+        bloque_ia = (f"<h2>Recomendaciones de política pública (IA)</h2>"
+                     "<p class='nota'>Generadas con inteligencia artificial (Groq).</p>"
+                     f"{markdown_a_html(rec[0])}")
+    else:
+        bloque_ia = ("<h2>Recomendaciones de política pública (IA)</h2>"
+                     "<p class='nota'>No se generaron recomendaciones para este estado y año. "
+                     "Presiona ✨ Generar en la página antes de descargar para incluirlas.</p>")
+
+    color = "#db2777" if clase else "#8b5cf6"
+    return f"""<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Diagnóstico {html.escape(entidad)} {anio} • Mujeres Seguras MX</title>
+<style>
+  body {{ font-family: Arial, sans-serif; color: #2b1838; max-width: 860px; margin: 40px auto; padding: 0 24px; line-height: 1.5; }}
+  h1 {{ color: #4a1d5e; margin-bottom: 4px; }} h1 span {{ color: #db2777; }}
+  h2 {{ color: #6b21a8; border-bottom: 2px solid #f5d0e6; padding-bottom: 6px; margin-top: 32px; }}
+  h3 {{ color: #6b21a8; }}
+  .sub {{ color: #7c5a8c; margin-top: 0; }}
+  .resultado {{ background: {color}; color: #fff; border-radius: 16px; padding: 20px 24px; margin: 20px 0; }}
+  .resultado .grande {{ font-size: 44px; font-weight: bold; margin: 0; }}
+  .resultado p {{ margin: 4px 0; }}
+  table {{ width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }}
+  th {{ background: #f3e8ff; color: #4a1d5e; text-align: left; padding: 8px; }}
+  td {{ border-bottom: 1px solid #f0e4f5; padding: 8px; }}
+  .nota {{ color: #7c5a8c; font-size: 14px; }}
+  .aviso {{ background: #fff7ed; border-left: 4px solid #f59e0b; padding: 10px 14px; }}
+  .pie {{ margin-top: 40px; font-size: 12px; color: #8f7a9e; border-top: 1px solid #f0e4f5; padding-top: 12px; }}
+</style></head><body>
+<h1>Mujeres Seguras <span>MX</span></h1>
+<p class="sub">Reporte de diagnóstico de riesgo • generado el {datetime.now().strftime("%d/%m/%Y %H:%M")}</p>
+
+<div class="resultado">
+  <p>{html.escape(entidad)} • {anio}</p>
+  <p class="grande">{probabilidad:.0%}</p>
+  <p><b>{NOMBRE_CLASES[clase]}</b>: probabilidad de que el estado esté dentro de la mitad de los estados
+  con más homicidios de mujeres.</p>
+</div>
+{aviso}
+
+<h2>Resultado real del año</h2>
+<p>Tasa de homicidios de mujeres en {html.escape(entidad)} ({anio}): <b>{fila["tasa_homicidio"]:.2f}</b> por cada 100 mil mujeres.
+Mediana nacional: <b>{mediana_anio:.2f}</b>. Lugar <b>{posicion}</b> de {len(datos_anio)} (1 = la tasa más alta).</p>
+
+<h2>Indicadores usados por el modelo</h2>
+<table>
+<tr><th>Indicador</th><th>Dato oficial</th><th>Escenario usado</th><th>Mediana nacional</th><th>Comparación</th></tr>
+{filas_tabla}
+</table>
+
+<h2>Sobre el modelo</h2>
+<p>Algoritmo: <b>{html.escape(paquete["nombre_modelo"])}</b> • accuracy en datos de prueba: <b>{paquete["accuracy_test"]:.1%}</b> •
+validación cruzada: <b>{paquete["cv_media"]:.1%}</b> • registros: {paquete["n_filas"]}.</p>
+<p class="nota">"Riesgo alto" significa que la tasa de homicidios de mujeres del estado supera la mediana nacional de ese año.</p>
+
+{bloque_ia}
+
+<div class="pie">Fuente: datos.gob.mx, categoría Mujeres (Secretaría de las Mujeres; INEGI defunciones y ENDIREH).
+Herramienta de apoyo académico: el modelo identifica patrones, no causas.</div>
+</body></html>"""
+
+
+with zona_descarga:
+    nombre_archivo = f"diagnostico_{entidad.lower().replace(' ', '_')}_{anio}"
+    reporte = armar_reporte()
+    tabla_csv = pd.DataFrame([{
+        "Estado": entidad, "Año": anio,
+        "Probabilidad de riesgo alto (%)": round(probabilidad * 100, 1),
+        "Clasificación": NOMBRE_CLASES[clase],
+        "Tasa real de homicidios (x 100 mil)": round(float(fila["tasa_homicidio"]), 2),
+        "Mediana nacional": round(mediana_anio, 2),
+        **{f"{ETIQUETAS[v]} - dato oficial": round(float(fila[v]), 2) for v in VARIABLES_ESCENARIO},
+        **{f"{ETIQUETAS[v]} - escenario": round(float(valores[v]), 2) for v in VARIABLES_ESCENARIO},
+    }])
+    st.write("")
+    b1, b2, b3 = st.columns([2, 2, 3])
+    with b1:
+        st.download_button("📄 Descargar reporte del diagnóstico", reporte.encode("utf-8"),
+                           f"{nombre_archivo}.html", "text/html", use_container_width=True)
+    with b2:
+        st.download_button("📊 Descargar datos (CSV)", tabla_csv.to_csv(index=False).encode("utf-8-sig"),
+                           f"{nombre_archivo}.csv", "text/csv", use_container_width=True)
+    with b3:
+        st.caption("El reporte se abre en el navegador y se puede imprimir o guardar como PDF "
+                   "(Ctrl + P → Guardar como PDF). Si generas las recomendaciones de Groq antes de "
+                   "descargar, también se incluyen.")
 
 # ===========================================================================
 # 5. PANORAMA NACIONAL
@@ -596,7 +728,7 @@ encabezado("modelo", "Machine Learning", "Cómo funciona el modelo",
            f"{paquete['nombre_modelo']} entrenado con {paquete['n_filas']} registros (entidad × año).")
 k1, k2, k3, k4 = st.columns(4)
 k1.metric("Algoritmo", paquete["nombre_modelo"])
-k2.metric("accuracy_score (prueba)", f"{paquete['accuracy_test']:.1%}")
+k2.metric("Precisión en datos de prueba", f"{paquete['accuracy_test']:.1%}")
 k3.metric("Validación cruzada", f"{paquete['cv_media']:.1%}", delta=f"± {paquete['cv_std']:.1%}",
           delta_color="off")
 k4.metric("Registros", paquete["n_filas"])
@@ -619,10 +751,10 @@ with col_mc:
         etiquetas = list(NOMBRE_CLASES.values())
         st.dataframe(pd.DataFrame(paquete["matriz_confusion"],
                                   index=[f"Real: {e}" for e in etiquetas],
-                                  columns=[f"Pred: {e}" for e in etiquetas]), use_container_width=True)
+                                  columns=[f"Predicho: {e}" for e in etiquetas]), use_container_width=True)
         st.markdown("**Modelos comparados**")
         st.dataframe(pd.DataFrame({"Modelo": list(paquete["comparacion"]),
-                                   "Accuracy CV": [f"{v:.1%}" for v in paquete["comparacion"].values()]}),
+                                   "Precisión promedio": [f"{v:.1%}" for v in paquete["comparacion"].values()]}),
                      hide_index=True, use_container_width=True)
 
 top_var = ETIQUETAS[next(iter(paquete["importancia"]))]
@@ -641,16 +773,27 @@ with st.expander("📚 Glosario: ¿qué significa cada término?"):
         "- **Riesgo alto:** el estado tiene una tasa de homicidios de mujeres mayor que la mediana nacional de ese año.\n"
         "- **Prevalencia:** porcentaje de mujeres que han vivido algo (aquí, violencia) en un periodo.\n"
         "- **ENDIREH:** Encuesta Nacional sobre la Dinámica de las Relaciones en los Hogares (INEGI).\n"
-        "- **Probabilidad (`predict_proba`):** qué tan seguro está el modelo de que el estado está en riesgo alto.\n"
-        "- **Accuracy:** porcentaje de predicciones correctas en datos de prueba.\n"
+        "- **Probabilidad de riesgo:** qué tan seguro está el modelo de que el estado está en riesgo alto.\n"
+        "- **Precisión (accuracy):** porcentaje de predicciones correctas en datos de prueba.\n"
         "- **Validación cruzada:** se entrena y prueba el modelo 5 veces con partes distintas de los datos "
         "para comprobar que el resultado no fue suerte."
     )
 
-with st.expander("📋 Ver y descargar el dataset limpio"):
-    st.dataframe(df, use_container_width=True, hide_index=True)
-    st.download_button("⬇️ Descargar CSV", df.to_csv(index=False).encode("utf-8"),
-                       "datos_modelo.csv", "text/csv")
+with st.expander("📋 Ver y descargar los datos usados"):
+    columnas = {"entidad_nombre": "Estado", "anio": "Año",
+                "tasa_homicidio": "Tasa de homicidios de mujeres (x 100 mil)",
+                "mediana_nacional_anio": "Mediana nacional del año",
+                "tasa_homicidio_anio_anterior": ETIQUETAS["tasa_homicidio_anio_anterior"],
+                "prevalencia_violencia": ETIQUETAS["prevalencia_violencia"],
+                "pct_acudieron_institucion": ETIQUETAS["pct_acudieron_institucion"],
+                "pct_cargos_municipales": ETIQUETAS["pct_cargos_municipales"],
+                "riesgo_alto": "Clasificación"}
+    tabla = df[list(columnas)].copy()
+    tabla["riesgo_alto"] = tabla["riesgo_alto"].map(NOMBRE_CLASES)
+    tabla = tabla.rename(columns=columnas).round(2)
+    st.dataframe(tabla, use_container_width=True, hide_index=True)
+    st.download_button("⬇️ Descargar tabla (CSV)", tabla.to_csv(index=False).encode("utf-8-sig"),
+                       "datos_mujeres_seguras_mx.csv", "text/csv")
 
 # ===========================================================================
 # 7. PIE: fuentes y método
@@ -661,8 +804,8 @@ st.markdown(
     '<b>📂 Fuentes:</b> datos.gob.mx → Categoría Mujeres → Secretaría de las Mujeres: '
     'tasa de homicidios de mujeres (INEGI), prevalencia de violencia y mujeres que acudieron a una '
     'institución (INEGI, ENDIREH), y mujeres en cargos municipales.<br><br>'
-    f'<b>⚙️ Método:</b> limpieza con pandas y unión por entidad + año. Variables X: {variables_x}. '
-    'Variable y: riesgo alto (1) si la tasa de homicidios supera la mediana nacional del año. '
+    f'<b>⚙️ Método:</b> los datos se limpiaron y unieron por estado y año. Datos de entrada: {variables_x}. '
+    'Lo que se predice: si el estado está en riesgo alto, es decir, si su tasa de homicidios supera la mediana nacional del año. '
     'Como la ENDIREH no es anual, se usa el último dato publicado de cada encuesta.<br><br>'
     '⚠️ Herramienta de apoyo académico: el modelo identifica patrones, no causas.'
     '</div>',
