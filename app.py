@@ -482,7 +482,6 @@ with zona_diagnostico:
         f'({fila["tasa_homicidio"]:.2f} contra {mediana_anio:.2f} por cada 100 mil mujeres). '
         'Si mueves el simulador, verás cómo cambiaría la probabilidad con otros valores.</div>',
         unsafe_allow_html=True)
-    zona_descarga = st.container()   # se llena al final, para incluir las recomendaciones de Groq
 
 # ===========================================================================
 # 4. RECOMENDACIONES CON IA (GROQ)
@@ -533,13 +532,20 @@ with st.container(border=True):
             except Exception as e:
                 st.error("No se pudieron generar las recomendaciones en este momento. Intenta de nuevo en unos segundos.")
 
+    zona_descarga = None
     if "recomendacion" in st.session_state:
         texto_ia, usado, ent_r, anio_r = st.session_state["recomendacion"]
         st.divider()
         st.caption(f"🌷 Recomendaciones generadas con inteligencia artificial para {ent_r} ({anio_r})")
         st.markdown(texto_ia)
+        if ent_r == entidad and anio_r == anio:
+            st.divider()
+            zona_descarga = st.container()   # aquí aparecen los botones de descarga
+        else:
+            st.caption("Cambiaste de estado o año: presiona ✨ Generar de nuevo para descargar su reporte.")
     else:
-        st.caption("Presiona **✨ Generar** para obtener las recomendaciones del escenario actual.")
+        st.caption("Presiona **✨ Generar** para obtener el diagnóstico y las recomendaciones. "
+                   "Después podrás descargar el reporte completo.")
 
 # ===========================================================================
 # 4.1 REPORTE DESCARGABLE DEL DIAGNÓSTICO
@@ -644,7 +650,9 @@ Herramienta de apoyo académico: el modelo identifica patrones, no causas.</div>
 </body></html>"""
 
 
-with zona_descarga:
+if zona_descarga is not None:
+  with zona_descarga:
+    st.markdown("**📥 Descarga el diagnóstico completo**")
     nombre_archivo = f"diagnostico_{entidad.lower().replace(' ', '_')}_{anio}"
     reporte = armar_reporte()
     tabla_csv = pd.DataFrame([{
@@ -656,7 +664,6 @@ with zona_descarga:
         **{f"{ETIQUETAS[v]} - dato oficial": round(float(fila[v]), 2) for v in VARIABLES_ESCENARIO},
         **{f"{ETIQUETAS[v]} - escenario": round(float(valores[v]), 2) for v in VARIABLES_ESCENARIO},
     }])
-    st.write("")
     b1, b2, b3 = st.columns([2, 2, 3])
     with b1:
         st.download_button("📄 Descargar reporte del diagnóstico", reporte.encode("utf-8"),
@@ -665,9 +672,8 @@ with zona_descarga:
         st.download_button("📊 Descargar datos (CSV)", tabla_csv.to_csv(index=False).encode("utf-8-sig"),
                            f"{nombre_archivo}.csv", "text/csv", use_container_width=True)
     with b3:
-        st.caption("El reporte se abre en el navegador y se puede imprimir o guardar como PDF "
-                   "(Ctrl + P → Guardar como PDF). Si generas las recomendaciones de Groq antes de "
-                   "descargar, también se incluyen.")
+        st.caption("El reporte incluye el resultado del modelo, los indicadores y estas recomendaciones. "
+                   "Se abre en el navegador y se puede guardar como PDF con Ctrl + P → Guardar como PDF.")
 
 # ===========================================================================
 # 5. PANORAMA NACIONAL
