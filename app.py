@@ -158,6 +158,53 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     padding: 14px 18px; color: #e9d5ff; font-size: .92rem; margin: 12px 0 4px;
 }
 .nota b { color: #ffffff; }
+
+/* ---------- Portada "Acerca de" ---------- */
+.hoja {
+    background: #fffdfd; border-radius: 18px; position: relative; overflow: hidden;
+    padding: 0 0 26px 0; box-shadow: 0 18px 40px rgba(0,0,0,.35);
+}
+.hoja, .hoja * { font-family: 'Poppins', Arial, sans-serif !important; }
+.hoja .encabezado {
+    background: linear-gradient(120deg, #5c0b30 0%, #7a1238 55%, #a0234f 100%);
+    padding: 30px 40px 26px 40px; display: flex; align-items: center; gap: 24px; position: relative;
+}
+.hoja .encabezado::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 6px;
+    background: linear-gradient(90deg, #f472b6, #c084fc);
+}
+.hoja .escudo, .hoja .escudo-img {
+    width: 92px; height: 92px; border-radius: 50%; flex-shrink: 0;
+    background: #ffffff; border: 3px solid rgba(255,255,255,.65);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    color: #7a1238; line-height: 1.05; object-fit: contain;
+}
+.hoja .escudo b { font-family: Georgia, serif !important; font-size: 21px; }
+.hoja .escudo small { font-size: 6.5px; font-weight: 600; margin-top: 3px; }
+.hoja .uni { color: #ffffff; font-size: 23px; font-weight: 800; line-height: 1.2; letter-spacing: .3px; }
+.hoja .carrera { color: #fbcfe8; font-size: 14px; font-weight: 600; letter-spacing: 2.5px; margin-top: 6px; }
+.hoja .cuerpo { padding: 30px 40px 0 40px; }
+.hoja .materia-tit { color: #a0234f; font-size: 12px; font-weight: 700; letter-spacing: 2px; }
+.hoja .materia { color: #2b1030; font-size: 30px; font-weight: 800; line-height: 1.15; margin: 2px 0 22px; }
+.hoja .rejilla { display: grid; grid-template-columns: 130px 1fr; row-gap: 14px; column-gap: 18px; }
+.hoja .etq {
+    color: #a0234f; font-size: 12px; font-weight: 700; letter-spacing: 1.5px; padding-top: 3px;
+    border-right: 2px solid #f5d0e6;
+}
+.hoja .dato { color: #2b1030; font-size: 15px; font-weight: 600; line-height: 1.45; }
+.hoja .dato span { display: block; }
+.hoja .dato .mat { color: #a0234f; font-weight: 700; margin-right: 8px; display: inline; }
+.hoja .proyecto {
+    margin-top: 24px; border-radius: 14px; padding: 18px 22px;
+    background: linear-gradient(135deg, #fdf2f8 0%, #f3e8ff 100%); border: 1px solid #f5d0e6;
+}
+.hoja .proyecto .etq { border: none; padding: 0; }
+.hoja .proyecto .titulo { color: #4a1d5e; font-size: 20px; font-weight: 800; margin: 4px 0 2px; }
+.hoja .proyecto .desc { color: #6b4a7b; font-size: 13.5px; margin: 0; }
+.hoja .pie-hoja {
+    margin: 22px 40px 0 40px; padding-top: 14px; border-top: 1px solid #f0e4f5;
+    display: flex; justify-content: space-between; color: #8f7a9e; font-size: 12.5px;
+}
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
@@ -261,9 +308,71 @@ def generar_recomendaciones(api_key, contexto):
 
 
 # ===========================================================================
-# 0. BARRA DE NAVEGACIÓN
+# 0. PORTADA "ACERCA DE" (botón arriba a la derecha)
 # ===========================================================================
-st.markdown(
+PORTADA = {
+    "materia": "Cómputo en la Nube",
+    "alumnos": [
+        ("23020116", "Valdez Molina Nidian Marleth"),
+        ("23020023", "Bojórquez Buelna Betzy"),
+        # Para agregar a alguien más: ("matrícula", "Apellidos Nombre"),
+    ],
+    "docente": "Dra. Aiblis Susej Herrera Palafox",
+    "actividad": "Proyecto Final Integral",
+    "proyecto": "Mujeres Seguras MX",
+    "descripcion": "Predicción del riesgo de violencia contra las mujeres con datos abiertos "
+                   "(datos.gob.mx), Machine Learning e inteligencia artificial.",
+    "grupo": "02ISOF",
+    "lugar": "Los Mochis, Sinaloa",
+    "fecha": "Diciembre 2026",
+}
+RUTA_LOGO = "assets/logo_uadeo.png"   # opcional: si ponen aquí el logo oficial, se muestra en la portada
+
+
+@st.dialog("Acerca del proyecto", width="large")
+def mostrar_portada():
+    if os.path.exists(RUTA_LOGO):
+        import base64
+        with open(RUTA_LOGO, "rb") as f:
+            logo_b64 = base64.b64encode(f.read()).decode()
+        escudo = f'<img class="escudo-img" src="data:image/png;base64,{logo_b64}" alt="UAdeO">'
+    else:
+        escudo = '<div class="escudo"><b>UAdeO</b><small>UNIVERSIDAD<br>AUTÓNOMA DE<br>OCCIDENTE</small></div>'
+    alumnos = "".join(f'<span><span class="mat">{html.escape(m)}</span>{html.escape(n)}</span>'
+                      for m, n in PORTADA["alumnos"])
+    st.markdown(
+        '<div class="hoja">'
+        f'<div class="encabezado">{escudo}<div>'
+        '<div class="uni">UNIVERSIDAD AUTÓNOMA<br>DE OCCIDENTE</div>'
+        '<div class="carrera">INGENIERÍA EN SOFTWARE</div></div></div>'
+        '<div class="cuerpo">'
+        '<div class="materia-tit">MATERIA</div>'
+        f'<div class="materia">{html.escape(PORTADA["materia"])}</div>'
+        '<div class="rejilla">'
+        f'<div class="etq">ALUMNAS</div><div class="dato">{alumnos}</div>'
+        f'<div class="etq">DOCENTE</div><div class="dato">{html.escape(PORTADA["docente"])}</div>'
+        f'<div class="etq">GRUPO</div><div class="dato">{html.escape(PORTADA["grupo"])}</div>'
+        f'<div class="etq">ACTIVIDAD</div><div class="dato">{html.escape(PORTADA["actividad"])}</div>'
+        '</div>'
+        '<div class="proyecto"><div class="etq">PROYECTO</div>'
+        f'<div class="titulo">🌸 {html.escape(PORTADA["proyecto"])}</div>'
+        f'<p class="desc">{html.escape(PORTADA["descripcion"])}</p></div>'
+        '</div>'
+        f'<div class="pie-hoja"><span>{html.escape(PORTADA["lugar"])}</span>'
+        f'<span>{html.escape(PORTADA["fecha"])}</span></div>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+
+
+# ===========================================================================
+# 0.1 BARRA DE NAVEGACIÓN
+# ===========================================================================
+col_nav, col_acerca = st.columns([9, 1], vertical_alignment="center")
+with col_acerca:
+    if st.button("ℹ️ Acerca de", use_container_width=True):
+        mostrar_portada()
+col_nav.markdown(
     '<div class="navbar">'
     '<div class="marca">🌸 Mujeres Seguras <span>MX</span></div>'
     '<div class="links">'
